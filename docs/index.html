@@ -143,6 +143,7 @@
     <p class="detail" id="detalle"></p>
     <div class="actions">
       <button class="btn" id="principal" type="button" disabled>Un momento…</button>
+      <a class="btn ghost" id="vscode" href="#" target="_blank" rel="noopener" hidden>Abrir VS Code (arranca el agente)</a>
       <button class="btn ghost" id="apagar" type="button" hidden>Apagar servidor</button>
     </div>
     <p class="msg" id="mensaje" role="status"></p>
@@ -181,7 +182,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var el = { dot: $('dot'), estado: $('estado'), detalle: $('detalle'), principal: $('principal'),
-             apagar: $('apagar'), mensaje: $('mensaje'), bars: $('bars'), config: $('config'),
+             apagar: $('apagar'), vscode: $('vscode'), mensaje: $('mensaje'), bars: $('bars'), config: $('config'),
              owner: $('owner'), repo: $('repo'), token: $('token') };
 
   function readCfg() {
@@ -272,6 +273,7 @@
   }
 
   function render() {
+    el.vscode.hidden = true;
     if (!cs) {
       el.dot.className = 'dot';
       el.estado.textContent = 'No hay servidor creado';
@@ -287,7 +289,9 @@
     var name = cs.display_name || cs.name;
     if (mode === 'on') {
       el.dot.className = 'dot on'; el.estado.textContent = 'Servidor encendido';
-      el.detalle.textContent = name + '.' + idle;
+      el.detalle.textContent = name + '.' + idle + ' Si el editor no abre, abre primero VS Code: así arranca el agente.';
+      el.vscode.hidden = false;
+      el.vscode.href = cs.web_url || ('https://github.com/codespaces/' + encodeURIComponent(cs.name));
       setPrincipal('Abrir editor', false, editorUrl());
       if (wasStarting) { say('Si al abrir el editor ves un error, espera unos 30 segundos y recarga: la app tarda en arrancar.', 'note'); wasStarting = false; }
     } else if (mode === 'starting') {
