@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel del editor de video</title>
+<meta name="robots" content="noindex">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #e9edf1;
+    --panel: #ffffff;
+    --ink: #1b2430;
+    --muted: #5d6877;
+    --line: #cfd6df;
+    --on: #1f8a4c;
+    --off: #7b8696;
+    --wait: #b87503;
+    --bad: #c0392b;
+    --btn: #1b2430;
+    --btn-ink: #ffffff;
+    --focus: #2f5bd8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161b22;
+      --panel: #202833;
+      --ink: #e8edf3;
+      --muted: #9aa6b5;
+      --line: #35404e;
+      --on: #4cc47f;
+      --off: #8793a3;
+      --wait: #e0a52e;
+      --bad: #ff7a6b;
+      --btn: #e8edf3;
+      --btn-ink: #161b22;
+      --focus: #8fb0ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.5;
+    min-height: 100vh;
+    display: grid;
+    place-items: start center;
+    padding: 6vh 16px 40px;
+  }
+  main { width: 100%; max-width: 520px; }
+
+  /* Barras de color de video: la única pieza decorativa */
+  .bars {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    height: 10px;
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 28px;
+    position: relative;
+  }
+  .bars i { display: block; transform-origin: left; animation: fill .7s cubic-bezier(.2,.7,.2,1) both; }
+  .bars i:nth-child(1) { background: #e8e8e8; animation-delay: .00s; }
+  .bars i:nth-child(2) { background: #e3c02b; animation-delay: .06s; }
+  .bars i:nth-child(3) { background: #2bb5c8; animation-delay: .12s; }
+  .bars i:nth-child(4) { background: #3baa5c; animation-delay: .18s; }
+  .bars i:nth-child(5) { background: #b24db5; animation-delay: .24s; }
+  .bars i:nth-child(6) { background: #d8453a; animation-delay: .30s; }
+  .bars i:nth-child(7) { background: #3c55c6; animation-delay: .36s; }
+  @keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  .bars.working::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent 0, rgba(255,255,255,.65) 50%, transparent 100%);
+    width: 40%;
+    animation: sweep 1.4s linear infinite;
+  }
+  @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  @media (prefers-reduced-motion: reduce) {
+    .bars i, .bars.working::after { animation: none; }
+  }
+
+  h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 4px; letter-spacing: -.01em; }
+  .sub { margin: 0 0 24px; color: var(--muted); }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 22px;
+  }
+  .state { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 1.35rem; font-weight: 650; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--off); flex: none; }
+  .dot.on { background: var(--on); }
+  .dot.wait { background: var(--wait); animation: pulse 1.1s ease-in-out infinite; }
+  .dot.bad { background: var(--bad); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .dot.wait { animation: none; } }
+  .detail { margin: 8px 0 0; color: var(--muted); font-size: .95rem; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  .btn {
+    appearance: none; border: 1px solid transparent; cursor: pointer;
+    font: inherit; font-weight: 650;
+    padding: 12px 20px; border-radius: 10px;
+    background: var(--btn); color: var(--btn-ink);
+    text-decoration: none; display: inline-block; text-align: center;
+  }
+  .btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  .btn:hover:not(:disabled) { filter: brightness(1.08); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.ghost:hover:not(:disabled) { border-color: var(--ink); filter: none; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+  .msg { margin: 16px 0 0; font-size: .95rem; }
+  .msg.bad { color: var(--bad); }
+  .msg.note { color: var(--muted); }
+
+  details { margin-top: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  summary { cursor: pointer; padding: 14px 22px; font-weight: 600; }
+  .conf { padding: 0 22px 22px; }
+  .conf ol { padding-left: 20px; margin: 0 0 16px; color: var(--muted); font-size: .95rem; }
+  .conf li { margin-bottom: 6px; }
+  .conf a { color: var(--focus); }
+  label { display: block; font-weight: 600; font-size: .9rem; margin: 12px 0 4px; }
+  input {
+    width: 100%; font: inherit; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  footer { margin-top: 22px; font-size: .85rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <div class="bars" id="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <h1>Editor de video</h1>
+  <p class="sub">Enciende el servidor y abre el editor desde aquí.</p>
+
+  <section class="card" aria-live="polite">
+    <p class="state"><span class="dot" id="dot"></span><span id="estado">Comprobando el servidor…</span></p>
+    <p class="detail" id="detalle"></p>
+    <div class="actions">
+      <button class="btn" id="principal" type="button" disabled>Un momento…</button>
+      <button class="btn ghost" id="apagar" type="button" hidden>Apagar servidor</button>
+    </div>
+    <p class="msg" id="mensaje" role="status"></p>
+  </section>
+
+  <details id="config">
+    <summary>Datos de conexión</summary>
+    <div class="conf">
+      <ol>
+        <li>Crea un token en <a id="tokenLink" href="https://github.com/settings/tokens/new?scopes=codespace&amp;description=Panel%20del%20editor" target="_blank" rel="noopener">esta página de GitHub</a> (ya trae el permiso <em>codespace</em> marcado) y cópialo.</li>
+        <li>Escribe tu usuario de GitHub y el nombre del repositorio donde está el editor.</li>
+        <li>Pega el token y pulsa «Guardar y comprobar».</li>
+      </ol>
+      <label for="owner">Usuario de GitHub</label>
+      <input id="owner" autocomplete="off" placeholder="por ejemplo: Neephilimm">
+      <label for="repo">Repositorio del editor</label>
+      <input id="repo" autocomplete="off" placeholder="por ejemplo: editor">
+      <label for="token">Token de GitHub</label>
+      <input id="token" type="password" autocomplete="off" placeholder="ghp_…">
+      <div class="row">
+        <button class="btn" id="guardar" type="button">Guardar y comprobar</button>
+        <button class="btn ghost" id="borrar" type="button">Borrar mis datos</button>
+      </div>
+      <p class="msg note">El token se guarda solo en este navegador. No se envía a ningún sitio que no sea GitHub.</p>
+    </div>
+  </details>
+
+  <footer>Esta página no ejecuta el editor: solo enciende y apaga el servidor que lo aloja.</footer>
+</main>
+
+<script>
+(function () {
+  var KEY = 'panelEditor.v1';
+  var mem = null;
+  var cfg = null, cs = null, timer = null, wasStarting = false;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var el = { dot: $('dot'), estado: $('estado'), detalle: $('detalle'), principal: $('principal'),
+             apagar: $('apagar'), mensaje: $('mensaje'), bars: $('bars'), config: $('config'),
+             owner: $('owner'), repo: $('repo'), token: $('token') };
+
+  function readCfg() {
+    try { var v = localStorage.getItem(KEY); return v ? JSON.parse(v) : mem; } catch (e) { return mem; }
+  }
+  function writeCfg(v) {
+    mem = v;
+    try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch (e) {}
+  }
+
+  function say(text, kind) {
+    el.mensaje.textContent = text || '';
+    el.mensaje.className = 'msg' + (kind ? ' ' + kind : '');
+  }
+
+  function api(path, method) {
+    return fetch('https://api.github.com' + path, {
+      method: method || 'GET',
+      headers: {
+        'Accept': 'application/vnd.github+json',
+        'Authorization': 'Bearer ' + cfg.token,
+        'X-GitHub-Api-Version': '2022-11-28'
+      }
+    }).then(function (r) {
+      if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+      return r.status === 204 ? null : r.json().catch(function () { return null; });
+    });
+  }
+
+  function explain(e) {
+    if (e && e.status === 401) return 'GitHub no aceptó el token. Puede estar mal copiado o vencido: crea uno nuevo en «Datos de conexión».';
+    if (e && e.status === 403) return 'El token no tiene permiso para esta acción. Crea un token con el permiso «codespace» desde el enlace de «Datos de conexión».';
+    if (e && e.status === 404) return 'No encontré ese repositorio o su Codespace. Revisa el usuario y el nombre del repositorio.';
+    return 'No pude hablar con GitHub. Revisa tu conexión e inténtalo de nuevo.';
+  }
+
+  var STARTING = ['Created', 'Queued', 'Provisioning', 'Awaiting', 'Starting', 'Updating', 'Rebuilding', 'Unknown'];
+  var OFF = ['Shutdown', 'Archived'];
+  var BAD = ['Failed', 'Unavailable', 'Deleted'];
+
+  function kind(state) {
+    if (state === 'Available') return 'on';
+    if (STARTING.indexOf(state) > -1) return 'starting';
+    if (state === 'ShuttingDown') return 'stopping';
+    if (OFF.indexOf(state) > -1) return 'off';
+    if (BAD.indexOf(state) > -1) return 'bad';
+    return 'off';
+  }
+
+  function editorUrl() { return 'https://' + cs.name + '-7860.app.github.dev/'; }
+
+  function setPrincipal(text, disabled, href) {
+    var b = el.principal;
+    var clone = b.cloneNode(false);
+    clone.id = 'principal';
+    clone.textContent = text;
+    clone.disabled = !!disabled;
+    if (href) {
+      var a = document.createElement('a');
+      a.id = 'principal'; a.className = 'btn'; a.textContent = text; a.href = href; a.target = '_blank'; a.rel = 'noopener';
+      b.parentNode.replaceChild(a, b); el.principal = a; return;
+    }
+    clone.type = 'button';
+    clone.className = 'btn';
+    clone.addEventListener('click', onPrincipal);
+    b.parentNode.replaceChild(clone, b); el.principal = clone;
+  }
+
+  var mode = 'off';
+  function onPrincipal() {
+    if (mode === 'off' || mode === 'bad') start();
+  }
+
+  function render() {
+    if (!cs) {
+      el.dot.className = 'dot';
+      el.estado.textContent = 'No hay servidor creado';
+      el.detalle.textContent = 'Abre una vez el repositorio en GitHub con «Code → Codespaces». Después podrás encenderlo desde aquí.';
+      setPrincipal('Arrancar servidor', true);
+      el.apagar.hidden = true; el.bars.classList.remove('working');
+      return;
+    }
+    mode = kind(cs.state);
+    el.bars.classList.toggle('working', mode === 'starting' || mode === 'stopping');
+    el.apagar.hidden = mode !== 'on';
+    var idle = cs.idle_timeout_minutes ? ' Se apaga solo tras ' + cs.idle_timeout_minutes + ' minutos sin uso.' : '';
+    var name = cs.display_name || cs.name;
+    if (mode === 'on') {
+      el.dot.className = 'dot on'; el.estado.textContent = 'Servidor encendido';
+      el.detalle.textContent = name + '.' + idle;
+      setPrincipal('Abrir editor', false, editorUrl());
+      if (wasStarting) { say('Si al abrir el editor ves un error, espera unos 30 segundos y recarga: la app tarda en arrancar.', 'note'); wasStarting = false; }
+    } else if (mode === 'starting') {
+      el.dot.className = 'dot wait'; el.estado.textContent = 'Encendiendo el servidor…';
+      el.detalle.textContent = 'Suele tardar entre 30 segundos y 2 minutos.';
+      setPrincipal('Arrancando…', true);
+    } else if (mode === 'stopping') {
+      el.dot.className = 'dot wait'; el.estado.textContent = 'Apagando el servidor…';
+      el.detalle.textContent = name + '.';
+      setPrincipal('Apagando…', true);
+    } else if (mode === 'bad') {
+      el.dot.className = 'dot bad'; el.estado.textContent = 'El servidor tiene un problema';
+      el.detalle.textContent = 'Estado informado por GitHub: ' + cs.state + '.';
+      setPrincipal('Reintentar', false);
+    } else {
+      el.dot.className = 'dot'; el.estado.textContent = 'Servidor apagado';
+      el.detalle.textContent = name + '. Enciéndelo para usar el editor.';
+      setPrincipal('Arrancar servidor', false);
+    }
+  }
+
+  function schedule(ms) { clearTimeout(timer); timer = setTimeout(refresh, ms); }
+
+  function refresh() {
+    if (!cfg) return;
+    var req = cs ? api('/user/codespaces/' + encodeURIComponent(cs.name))
+                 : api('/repos/' + encodeURIComponent(cfg.owner) + '/' + encodeURIComponent(cfg.repo) + '/codespaces');
+    req.then(function (data) {
+      if (!cs) {
+        var list = (data && data.codespaces) || [];
+        list.sort(function (a, b) { return new Date(b.last_used_at || 0) - new Date(a.last_used_at || 0); });
+        cs = list[0] || null;
+        if (list.length > 1) say('Hay ' + list.length + ' servidores en este repositorio; uso el que usaste más recientemente.', 'note');
+      } else { cs = data; }
+      render();
+      var k = cs ? kind(cs.state) : 'off';
+      schedule(k === 'starting' || k === 'stopping' ? 4000 : 20000);
+    }).catch(function (e) {
+      say(explain(e), 'bad');
+      if (e && (e.status === 401 || e.status === 403 || e.status === 404)) {
+        el.config.open = true;
+        el.dot.className = 'dot bad'; el.estado.textContent = 'No pude comprobar el servidor';
+        el.detalle.textContent = '';
+        setPrincipal('Revisa los datos de conexión', true);
+      } else { schedule(15000); }
+    });
+  }
+
+  function start() {
+    if (!cs) return;
+    say('');
+    wasStarting = true;
+    setPrincipal('Arrancando…', true);
+    api('/user/codespaces/' + encodeURIComponent(cs.name) + '/start', 'POST').then(function (data) {
+      if (data && data.state) cs = data; else cs.state = 'Starting';
+      render(); schedule(4000);
+    }).catch(function (e) { say(explain(e), 'bad'); wasStarting = false; render(); });
+  }
+
+  function stop() {
+    if (!cs) return;
+    if (!confirm('¿Apagar el servidor? El editor dejará de estar disponible hasta que lo enciendas otra vez.')) return;
+    say('');
+    api('/user/codespaces/' + encodeURIComponent(cs.name) + '/stop', 'POST').then(function (data) {
+      if (data && data.state) cs = data; else cs.state = 'ShuttingDown';
+      render(); schedule(4000);
+    }).catch(function (e) { say(explain(e), 'bad'); });
+  }
+
+  $('apagar').addEventListener('click', stop);
+  $('guardar').addEventListener('click', function () {
+    var o = el.owner.value.trim(), r = el.repo.value.trim(), t = el.token.value.trim();
+    if (!o || !r || !t) { say('Completa usuario, repositorio y token.', 'bad'); return; }
+    cfg = { owner: o, repo: r, token: t }; writeCfg(cfg); cs = null;
+    el.token.value = ''; el.config.open = false; say('');
+    el.estado.textContent = 'Comprobando el servidor…'; el.dot.className = 'dot wait';
+    refresh();
+  });
+  $('borrar').addEventListener('click', function () {
+    writeCfg(null); cfg = null; cs = null; clearTimeout(timer);
+    el.owner.value = ''; el.repo.value = ''; el.token.value = '';
+    el.dot.className = 'dot'; el.estado.textContent = 'Faltan los datos de conexión';
+    el.detalle.textContent = 'Completa «Datos de conexión» para encender el servidor.';
+    setPrincipal('Arrancar servidor', true); el.apagar.hidden = true; el.bars.classList.remove('working');
+    say('Tus datos se borraron de este navegador.', 'note');
+    el.config.open = true;
+  });
+  el.principal.addEventListener('click', onPrincipal);
+
+  cfg = readCfg();
+  if (cfg && cfg.token) {
+    el.owner.value = cfg.owner || ''; el.repo.value = cfg.repo || '';
+    refresh();
+  } else {
+    el.dot.className = 'dot'; el.estado.textContent = 'Faltan los datos de conexión';
+    el.detalle.textContent = 'Completa «Datos de conexión» para encender el servidor.';
+    setPrincipal('Arrancar servidor', true);
+    el.config.open = true;
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && cfg) refresh(); });
+})();
+</script>
+</body>
+</html>
