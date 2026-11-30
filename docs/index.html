@@ -177,7 +177,7 @@
 (function () {
   var KEY = 'panelEditor.v1';
   var mem = null;
-  var cfg = null, cs = null, timer = null, wasStarting = false;
+  var cfg = null, cs = null, timer = null, wasStarting = false, startingUntil = 0;
 
   var $ = function (id) { return document.getElementById(id); };
   var el = { dot: $('dot'), estado: $('estado'), detalle: $('detalle'), principal: $('principal'),
@@ -206,7 +206,13 @@
         'X-GitHub-Api-Version': '2022-11-28'
       }
     }).then(function (r) {
-      if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+      if (!r.ok) {
+        return r.json().catch(function () { return null; }).then(function (b) {
+          var e = new Error('HTTP ' + r.status);
+          e.status = r.status; e.detail = b && b.message ? String(b.message) : '';
+          throw e;
+        });
+      }
       return r.status === 204 ? null : r.json().catch(function () { return null; });
     });
   }
@@ -215,6 +221,9 @@
     if (e && e.status === 401) return 'GitHub no aceptó el token. Puede estar mal copiado o vencido: crea uno nuevo en «Datos de conexión».';
     if (e && e.status === 403) return 'El token no tiene permiso para esta acción. Crea un token con el permiso «codespace» desde el enlace de «Datos de conexión».';
     if (e && e.status === 404) return 'No encontré ese repositorio o su Codespace. Revisa el usuario y el nombre del repositorio.';
+    if (e && e.status === 402) return 'GitHub dice que no hay cuota o pago disponible para encender Codespaces. Revisa tu uso en github.com/settings/billing.';
+    if (e && e.status === 409) return 'GitHub no puede cambiar el estado del servidor en este momento. Espera un minuto e inténtalo de nuevo.';
+    if (e && e.status) return 'GitHub respondió con un error (' + e.status + ')' + (e.detail ? ': ' + e.detail : '') + '.';
     return 'No pude hablar con GitHub. Revisa tu conexión e inténtalo de nuevo.';
   }
 
@@ -229,6 +238,13 @@
     if (OFF.indexOf(state) > -1) return 'off';
     if (BAD.indexOf(state) > -1) return 'bad';
     return 'off';
+  }
+
+  function effKind() {
+    var k = kind(cs.state);
+    if (k === 'on') startingUntil = 0;
+    if (k === 'off' && Date.now() < startingUntil) return 'starting';
+    return k;
   }
 
   function editorUrl() { return 'https://' + cs.name + '-7860.app.github.dev/'; }
@@ -264,7 +280,7 @@
       el.apagar.hidden = true; el.bars.classList.remove('working');
       return;
     }
-    mode = kind(cs.state);
+    mode = effKind();
     el.bars.classList.toggle('working', mode === 'starting' || mode === 'stopping');
     el.apagar.hidden = mode !== 'on';
     var idle = cs.idle_timeout_minutes ? ' Se apaga solo tras ' + cs.idle_timeout_minutes + ' minutos sin uso.' : '';
@@ -276,7 +292,7 @@
       if (wasStarting) { say('Si al abrir el editor ves un error, espera unos 30 segundos y recarga: la app tarda en arrancar.', 'note'); wasStarting = false; }
     } else if (mode === 'starting') {
       el.dot.className = 'dot wait'; el.estado.textContent = 'Encendiendo el servidor…';
-      el.detalle.textContent = 'Suele tardar entre 30 segundos y 2 minutos.';
+      el.detalle.textContent = 'Suele tardar entre 30 segundos y 2 minutos. Estado informado por GitHub: ' + cs.state + '.';
       setPrincipal('Arrancando…', true);
     } else if (mode === 'stopping') {
       el.dot.className = 'dot wait'; el.estado.textContent = 'Apagando el servidor…';
@@ -307,7 +323,11 @@
         if (list.length > 1) say('Hay ' + list.length + ' servidores en este repositorio; uso el que usaste más recientemente.', 'note');
       } else { cs = data; }
       render();
-      var k = cs ? kind(cs.state) : 'off';
+      var k = cs ? effKind() : 'off';
+      if (wasStarting && k === 'off' && Date.now() >= startingUntil) {
+        wasStarting = false;
+        say('GitHub no encendió el servidor. Prueba abrirlo desde github.com/codespaces para ver si muestra algún aviso (por ejemplo, de cuota).', 'bad');
+      }
       schedule(k === 'starting' || k === 'stopping' ? 4000 : 20000);
     }).catch(function (e) {
       say(explain(e), 'bad');
@@ -324,11 +344,12 @@
     if (!cs) return;
     say('');
     wasStarting = true;
+    startingUntil = Date.now() + 120000;
     setPrincipal('Arrancando…', true);
     api('/user/codespaces/' + encodeURIComponent(cs.name) + '/start', 'POST').then(function (data) {
       if (data && data.state) cs = data; else cs.state = 'Starting';
       render(); schedule(4000);
-    }).catch(function (e) { say(explain(e), 'bad'); wasStarting = false; render(); });
+    }).catch(function (e) { say(explain(e), 'bad'); wasStarting = false; startingUntil = 0; render(); });
   }
 
   function stop() {
